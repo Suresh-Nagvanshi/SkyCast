@@ -19,10 +19,26 @@ interface WeatherApi {
         @Query("units") units: String = "metric"
     ): WeatherForecast
 
+    // Added: Get forecast by City Name
+    @GET("forecast")
+    suspend fun getWeatherForecastByCity(
+        @Query("q") cityName: String,
+        @Query("appid") apiKey: String = API_KEY,
+        @Query("units") units: String = "metric"
+    ): WeatherForecast
+
     @GET("weather")
     suspend fun getCurrentWeather(
         @Query("lat") latitude: Double,
         @Query("lon") longitude: Double,
+        @Query("appid") apiKey: String = API_KEY,
+        @Query("units") units: String = "metric"
+    ): CurrentWeather
+
+    // Added: Get current weather by City Name
+    @GET("weather")
+    suspend fun getCurrentWeatherByCity(
+        @Query("q") cityName: String,
         @Query("appid") apiKey: String = API_KEY,
         @Query("units") units: String = "metric"
     ): CurrentWeather

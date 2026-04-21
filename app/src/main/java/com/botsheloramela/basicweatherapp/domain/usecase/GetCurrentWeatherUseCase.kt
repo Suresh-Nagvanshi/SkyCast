@@ -12,7 +12,17 @@ import javax.inject.Inject
 class GetCurrentWeatherUseCase @Inject constructor(
     private val weatherRepository: WeatherRepository
 ) {
+    /**
+     * Fetch current weather using coordinates (GPS)
+     */
     suspend operator fun invoke(latitude: Double, longitude: Double): CurrentWeather {
         return weatherRepository.getCurrentWeather(latitude, longitude)
+    }
+
+    /**
+     * NEW: Fetch current weather using city name (Search)
+     */
+    suspend fun byCity(cityName: String): CurrentWeather {
+        return weatherRepository.getCurrentWeatherByCity(cityName)
     }
 }

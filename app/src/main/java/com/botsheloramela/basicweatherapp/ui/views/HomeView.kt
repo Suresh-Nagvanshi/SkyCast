@@ -3,26 +3,21 @@ package com.botsheloramela.basicweatherapp.ui.views
 import android.Manifest
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.isEmpty
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.botsheloramela.basicweatherapp.R
@@ -46,9 +41,9 @@ fun HomeView(
 ) {
     val location by viewModel.locationState
     val currentWeather by viewModel.currentWeatherState
+    val searchQuery by viewModel.searchQuery // Get the search query from VM
     val permissionState = rememberPermissionState(permission = Manifest.permission.ACCESS_FINE_LOCATION)
 
-    // Fetch weather when screen is displayed
     LaunchedEffect(Unit) {
         if (permissionState.status.isGranted) {
             viewModel.getDeviceLocation()
@@ -59,37 +54,75 @@ fun HomeView(
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top // Changed to Top to accommodate search bar
     ) {
-        if (location != null) {
-            val errorMessage by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(location) {
-                viewModel.getWeatherForecast()
-                viewModel.getCurrentWeather()
-            }
+        // 1. Always show the Search Bar at the top
+        SearchBarSection(
+            query = searchQuery,
+            onQueryChange = { viewModel.onSearchQueryChange(it) },
+            onSearch = { viewModel.searchByCity(it) }
+        )
 
-            if (currentWeather != null) {
-                val hourlyForecast: List<WeatherItem>? = viewModel.getCurrentAndNextForecasts()
-                HomeScreenContent(currentWeather = currentWeather!!, hourlyForecast = hourlyForecast)
-            } else if (errorMessage != null) {
-                Text(text = "Error: $errorMessage", color = MaterialTheme.colorScheme.error)
-            } else {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
-                Spacer(modifier = Modifier.padding(8.dp))
-                Text(text = "Fetching weather data...", color = MaterialTheme.colorScheme.onPrimary)
-            }
-        } else if (location == null) {
-            Text(text = "Error: Location not found", color = MaterialTheme.colorScheme.error)
+        // 2. Logic to display content
+        if (currentWeather != null) {
+            val hourlyForecast = viewModel.getCurrentAndNextForecasts()
+            HomeScreenContent(currentWeather = currentWeather!!, hourlyForecast = hourlyForecast)
         } else {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
-            Spacer(modifier = Modifier.padding(8.dp))
-            Text(text = "Fetching location...", color = MaterialTheme.colorScheme.onPrimary)
+            // Loading/Error States
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (location == null && searchQuery.isEmpty()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
+                        Text("Fetching location...", color = Color.White)
+                    }
+                } else {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
+                }
+            }
         }
     }
 
+    // Trigger initial load when location is found
+    LaunchedEffect(location) {
+        if (location != null) {
+            viewModel.getWeatherForecast()
+            viewModel.getCurrentWeather()
+        }
+    }
+}
 
+@Composable
+fun SearchBarSection(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: (String) -> Unit
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
 
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        placeholder = { Text("Search city (e.g. London)", color = Color.LightGray) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.White) },
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = Color.White,
+            unfocusedBorderColor = Color.Gray
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            if (query.isNotEmpty()) {
+                onSearch(query)
+                keyboardController?.hide()
+            }
+        })
+    )
 }
 
 @RequiresApi(Build.VERSION_CODES.O)
@@ -98,7 +131,6 @@ fun HomeScreenContent(
     currentWeather: CurrentWeather,
     hourlyForecast: List<WeatherItem>?
 ) {
-
     var weatherIconIds: List<Int> = emptyList()
     var hourlyTemps: List<Int> = emptyList()
     var hourlyTimes: List<String> = emptyList()
@@ -106,21 +138,13 @@ fun HomeScreenContent(
     if (hourlyForecast != null) {
         hourlyTemps = hourlyForecast.map { it.main.temp.toInt() }
         hourlyTimes = hourlyForecast.map { it.dt_txt }
-
-        for (i in hourlyForecast) {
-            var iconId = hourlyForecast.map { it.weather[0].id }
-            weatherIconIds = iconId
-        }
-    } else {
-        weatherIconIds = emptyList()
-        hourlyTemps = emptyList()
-        hourlyTimes = emptyList()
+        weatherIconIds = hourlyForecast.map { it.weather[0].id }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(SCREEN_PADDING)
+            .padding(horizontal = SCREEN_PADDING)
     ) {
         MainWeatherCard(
             currentTemp = currentWeather.main.temp.toInt(),
@@ -128,9 +152,9 @@ fun HomeScreenContent(
             weatherType = currentWeather.weather[0].main,
             location = currentWeather.name
         )
-        Spacer(modifier = Modifier.padding(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         WeatherItems(currentWeather)
-        Spacer(modifier = Modifier.padding(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         HourlyForecastCard(
             weatherIcons = weatherIconIds,
             hourlyTemps = hourlyTemps,
@@ -141,14 +165,12 @@ fun HomeScreenContent(
 
 @Composable
 fun WeatherItems(currentWeather: CurrentWeather) {
-    val columns = 3
     val spacing = 12.dp
-
     LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        horizontalArrangement = Arrangement.spacedBy(spacing)
+        columns = GridCells.Fixed(3),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        modifier = Modifier.height(120.dp) // Fixed height for the grid
     ) {
-
         items(3) { index ->
             WeatherItemCard(
                 icon = when(index) {
@@ -161,31 +183,12 @@ fun WeatherItems(currentWeather: CurrentWeather) {
                     1 -> "Pressure"
                     else -> "Humidity"
                 },
-                value = "${currentWeather.wind.speed}".let {
-                    when(index) {
-                        0 -> "$it m/s"
-                        1 -> "${currentWeather.main.pressure} MB"
-                        else -> "${currentWeather.main.humidity}%"
-                    }
+                value = when(index) {
+                    0 -> "${currentWeather.wind.speed} m/s"
+                    1 -> "${currentWeather.main.pressure} hPa"
+                    else -> "${currentWeather.main.humidity}%"
                 }
             )
-            Spacer(modifier = Modifier.width(spacing))
-        }
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.O)
-@Preview(showBackground = true)
-@Composable
-fun HomeViewPreview() {
-    BasicWeatherAppTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.primary
-        ) {
-//            HomeView(
-//                weatherForecast =
-//            )
         }
     }
 }

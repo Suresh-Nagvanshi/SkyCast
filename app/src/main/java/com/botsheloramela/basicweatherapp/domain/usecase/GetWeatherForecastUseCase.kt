@@ -12,7 +12,17 @@ import javax.inject.Inject
 class GetWeatherForecastUseCase @Inject constructor(
     private val weatherRepository: WeatherRepository
 ) {
+    /**
+     * Fetch forecast using coordinates (GPS)
+     */
     suspend operator fun invoke(latitude: Double, longitude: Double): WeatherForecast {
         return weatherRepository.getWeatherForecast(latitude, longitude)
+    }
+
+    /**
+     * NEW: Fetch forecast using city name (Search)
+     */
+    suspend fun byCity(cityName: String): WeatherForecast {
+        return weatherRepository.getWeatherForecastByCity(cityName)
     }
 }

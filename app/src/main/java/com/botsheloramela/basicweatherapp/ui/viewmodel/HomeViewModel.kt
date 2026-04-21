@@ -3,6 +3,7 @@ package com.botsheloramela.basicweatherapp.ui.viewmodel
 import android.location.Location
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,9 +25,44 @@ class HomeViewModel @Inject constructor(
     private val getDeviceLocationUseCase: GetDeviceLocationUseCase,
     private val getCurrentWeatherUseCase: GetCurrentWeatherUseCase
 ): ViewModel() {
+
     val locationState = mutableStateOf<Location?>(null)
     private val weatherForecastState = mutableStateOf<WeatherForecast?>(null)
     val currentWeatherState = mutableStateOf<CurrentWeather?>(null)
+
+    // --- SEARCH FUNCTIONALITY ---
+    private val _searchQuery = mutableStateOf("")
+    val searchQuery: State<String> = _searchQuery
+
+    fun onSearchQueryChange(newQuery: String) {
+        _searchQuery.value = newQuery
+    }
+
+    /**
+     * Search for weather by city name.
+     */
+    fun searchByCity(cityName: String) {
+        if (cityName.isBlank()) return
+
+        viewModelScope.launch {
+            try {
+                // Fetch both current weather and forecast by city name
+                val current = getCurrentWeatherUseCase.byCity(cityName)
+                val forecast = getWeatherForecastUseCase.byCity(cityName)
+
+                currentWeatherState.value = current
+                weatherForecastState.value = forecast
+
+                // Clear locationState to indicate we are now in "search mode"
+                // rather than "GPS mode"
+                locationState.value = null
+            } catch (e: Exception) {
+                // You could add an error state here to show a Toast or Snackbar
+                e.printStackTrace()
+            }
+        }
+    }
+    // ----------------------------
 
     /**
      * Fetch the device location.
@@ -70,20 +106,24 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-
     @RequiresApi(Build.VERSION_CODES.O)
     fun getCurrentAndNextForecasts(): List<WeatherItem>? {
         val currentTime = Instant.now().epochSecond
 
-        // Filter the list to get the forecast closest to the current time and the next 4 forecasts
-        val sortedForecasts = weatherForecastState.value?.list?.sortedBy { DateTimeUtils.parseDtTxtToTimestamp(it.dt_txt) }
+        val sortedForecasts = weatherForecastState.value?.list?.sortedBy {
+            DateTimeUtils.parseDtTxtToTimestamp(it.dt_txt)
+        }
 
-        val index = sortedForecasts?.indexOfFirst { DateTimeUtils.parseDtTxtToTimestamp(it.dt_txt) > currentTime }
+        val index = sortedForecasts?.indexOfFirst {
+            DateTimeUtils.parseDtTxtToTimestamp(it.dt_txt) > currentTime
+        }
 
-        return if (index != -1) {
-            sortedForecasts?.subList(index!!, index + 5)
+        return if (index != null && index != -1) {
+            // Ensure we don't go out of bounds if the list is short
+            val end = (index + 5).coerceAtMost(sortedForecasts.size)
+            sortedForecasts.subList(index, end)
         } else {
-            emptyList() // No future forecasts found
+            emptyList()
         }
     }
 }
